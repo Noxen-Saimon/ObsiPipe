@@ -1,0 +1,25 @@
+# Gradle & Android
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+captures/
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# Rust
+rust-core/target/
+
+# Generated native libraries & UniFFI bindings (rebuilt by CI / scripts)
+# Keep commented out if you prefer committing prebuilt binaries.
+app/src/main/jniLibs/arm64-v8a/libobsipipe_core.so
+app/src/main/java/uniffi/
+
+# OS
+.DS_Store
+Thumbs.db
