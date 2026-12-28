@@ -310,6 +310,7 @@ class YouTubeRepository(
                 channelName = info.uploaderName.orEmpty(),
                 channelId = extractChannelId(info.uploaderUrl, info.uploaderName),
                 channelUrl = info.uploaderUrl.orEmpty(),
+                channelAvatarUrl = info.uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
                 thumbnailUrl = info.thumbnails.maxByOrNull { it.width }?.url.orEmpty(),
                 durationSeconds = info.duration.coerceAtLeast(0L),
                 viewCount = info.viewCount,
@@ -417,6 +418,8 @@ class YouTubeRepository(
         val rawUrl = url ?: return null
         val id = extractYoutubeVideoId(rawUrl) ?: rawUrl.hashCode().toString()
         val thumb = thumbnails.maxByOrNull { it.width }?.url.orEmpty()
+        val avatar = runCatching { uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty() }
+            .getOrDefault("")
         val tsMs = runCatching { uploadDate?.offsetDateTime()?.toInstant()?.toEpochMilli() }
             .getOrNull() ?: -1L
         return VideoItem(
@@ -426,6 +429,7 @@ class YouTubeRepository(
             channelName = uploaderName.orEmpty(),
             channelId = extractChannelId(uploaderUrl, uploaderName),
             channelUrl = uploaderUrl.orEmpty(),
+            channelAvatarUrl = avatar,
             thumbnailUrl = thumb,
             durationSeconds = duration.coerceAtLeast(0L),
             viewCount = viewCount,

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -83,7 +82,7 @@ import app.personal.obsipipe.data.model.UiState
 import app.personal.obsipipe.data.model.VideoItem
 import app.personal.obsipipe.data.sponsorblock.SponsorBlockClient
 import app.personal.obsipipe.player.PlaybackUiState
-import app.personal.obsipipe.ui.components.ChannelInitialAvatar
+import app.personal.obsipipe.ui.components.ChannelAvatar
 import app.personal.obsipipe.ui.components.CompactVideoRow
 import app.personal.obsipipe.ui.components.DownloadSheet
 import app.personal.obsipipe.ui.components.ErrorStateView
@@ -485,7 +484,11 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(top = 4.dp),
                     ) {
-                        ChannelInitialAvatar(name = details?.video?.channelName ?: video.channelName)
+                        ChannelAvatar(
+                            name = details?.video?.channelName ?: video.channelName,
+                            avatarUrl = details?.video?.channelAvatarUrl ?: video.channelAvatarUrl,
+                            size = 38.dp,
+                        )
                         Text(
                             text = details?.video?.channelName ?: video.channelName,
                             style = MaterialTheme.typography.titleMedium,
@@ -496,15 +499,20 @@ fun PlayerScreen(
                         )
                     }
 
-                    // Quick player actions
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 6.dp),
+                    // Ergonomic two-row action controls (zero horizontal clipping)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        item {
-                            PlayerActionChip(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PlayerPrimaryAction(
                                 icon = Icons.Outlined.Headphones,
-                                label = if (playback.audioOnly) "Mode Video" else "Audio Latar",
+                                label = if (playback.audioOnly) "Video" else "Audio",
                                 active = playback.audioOnly,
                                 onClick = {
                                     if (details != null) {
@@ -540,49 +548,50 @@ fun PlayerScreen(
                                         }
                                     }
                                 },
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-                        item {
-                            PlayerActionChip(
+                            PlayerPrimaryAction(
                                 icon = Icons.Outlined.PictureInPictureAlt,
-                                label = "Popup PiP",
+                                label = "PiP",
                                 onClick = onEnterPip,
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-                        item {
-                            PlayerActionChip(
+                            PlayerPrimaryAction(
                                 icon = Icons.Outlined.Download,
                                 label = "Unduh",
                                 onClick = { if (details != null) showDownloadSheet = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                            PlayerPrimaryAction(
+                                icon = Icons.Outlined.BookmarkBorder,
+                                label = "Simpan",
+                                onClick = { showPlaylistDialog = true },
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                        item {
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             PlayerActionChip(
                                 icon = Icons.Outlined.Tune,
                                 label = playback.activeQualityLabel.ifBlank { "Kualitas" },
                                 onClick = { if (details != null) showQualityDialog = true },
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-                        item {
                             PlayerActionChip(
                                 icon = Icons.Outlined.Speed,
                                 label = "${playback.playbackSpeed}x",
                                 onClick = { showSpeedDialog = true },
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-                        item {
                             PlayerActionChip(
                                 icon = Icons.Outlined.Bedtime,
                                 label = sleepLabel,
                                 active = sleepActive,
                                 onClick = { showSleepDialog = true },
-                            )
-                        }
-                        item {
-                            PlayerActionChip(
-                                icon = Icons.Outlined.BookmarkBorder,
-                                label = "Simpan",
-                                onClick = { showPlaylistDialog = true },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -816,11 +825,59 @@ fun PlayerScreen(
 }
 
 @Composable
+private fun PlayerPrimaryAction(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (active) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (active) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun PlayerActionChip(
     icon: ImageVector,
     label: String,
     active: Boolean = false,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
@@ -830,11 +887,12 @@ private fun PlayerActionChip(
         } else {
             MaterialTheme.colorScheme.surface
         },
+        modifier = modifier,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
             Icon(
                 imageVector = icon,
@@ -844,7 +902,7 @@ private fun PlayerActionChip(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = label,
@@ -854,6 +912,8 @@ private fun PlayerActionChip(
                 } else {
                     MaterialTheme.colorScheme.onBackground
                 },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

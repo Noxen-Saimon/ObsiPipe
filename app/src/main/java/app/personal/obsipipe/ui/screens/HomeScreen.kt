@@ -87,7 +87,7 @@ fun HomeScreen(
 
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(HomeFeedMode.entries, key = { it.name }) { entry ->
@@ -148,7 +148,11 @@ fun HomeScreen(
                             bottom = bottomPadding.calculateBottomPadding() + 16.dp,
                         ),
                     ) {
-                        items(feedState.data, key = { it.id }) { video ->
+                        items(
+                            items = feedState.data,
+                            key = { it.id },
+                            contentType = { "video" },
+                        ) { video ->
                             VideoCard(
                                 video = video,
                                 onClick = { onVideoClick(video) },

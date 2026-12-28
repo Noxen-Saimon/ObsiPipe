@@ -21,11 +21,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.personal.obsipipe.data.model.VideoItem
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Scale
 
 @Composable
 fun VideoCard(
@@ -33,22 +38,29 @@ fun VideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surface),
         ) {
             AsyncImage(
-                model = video.thumbnailUrl,
+                model = ImageRequest.Builder(context)
+                    .data(video.thumbnailUrl)
+                    // Downsample decode to card size to save RAM and GPU texture memory.
+                    .size(720, 405)
+                    .scale(Scale.FILL)
+                    .crossfade(true)
+                    .build(),
                 contentDescription = video.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
@@ -62,9 +74,9 @@ fun VideoCard(
                         .padding(8.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(
-                            if (video.isLive) Color(0xCCDC2626) else Color(0xCC0F1115),
+                            if (video.isLive) Color(0xE0DC2626) else Color(0xCC0B0D11),
                         )
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = badgeText,
@@ -76,11 +88,17 @@ fun VideoCard(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            ChannelInitialAvatar(name = video.channelName)
+            ChannelAvatar(
+                name = video.channelName,
+                avatarUrl = video.channelAvatarUrl,
+                size = 38.dp,
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -111,7 +129,9 @@ fun VideoCard(
                     Text(
                         text = video.rankReason,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -125,23 +145,29 @@ fun CompactVideoRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .width(142.dp)
+                .width(146.dp)
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(MaterialTheme.colorScheme.surface),
         ) {
             AsyncImage(
-                model = video.thumbnailUrl,
+                model = ImageRequest.Builder(context)
+                    .data(video.thumbnailUrl)
+                    .size(320, 180)
+                    .scale(Scale.FILL)
+                    .crossfade(true)
+                    .build(),
                 contentDescription = video.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
@@ -152,7 +178,7 @@ fun CompactVideoRow(
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xCC0F1115))
+                        .background(if (video.isLive) Color(0xE0DC2626) else Color(0xCC0B0D11))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 ) {
                     Text(
@@ -166,7 +192,7 @@ fun CompactVideoRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = video.title,
@@ -194,11 +220,17 @@ fun CompactVideoRow(
 }
 
 @Composable
-fun ChannelInitialAvatar(name: String, modifier: Modifier = Modifier) {
+fun ChannelAvatar(
+    name: String,
+    avatarUrl: String = "",
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
     val initial = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(size)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
@@ -209,5 +241,22 @@ fun ChannelInitialAvatar(name: String, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
+        if (avatarUrl.isNotBlank()) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(avatarUrl)
+                    .size(96, 96)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
     }
+}
+
+@Composable
+fun ChannelInitialAvatar(name: String, modifier: Modifier = Modifier) {
+    ChannelAvatar(name = name, avatarUrl = "", size = 36.dp, modifier = modifier)
 }

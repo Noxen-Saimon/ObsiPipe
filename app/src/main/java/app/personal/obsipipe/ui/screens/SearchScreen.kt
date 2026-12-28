@@ -35,6 +35,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +45,7 @@ import app.personal.obsipipe.data.model.ChannelItem
 import app.personal.obsipipe.data.model.SearchFilter
 import app.personal.obsipipe.data.model.UiState
 import app.personal.obsipipe.data.model.VideoItem
-import app.personal.obsipipe.ui.components.ChannelInitialAvatar
+import app.personal.obsipipe.ui.components.ChannelAvatar
 import app.personal.obsipipe.ui.components.EmptyStateView
 import app.personal.obsipipe.ui.components.ErrorStateView
 import app.personal.obsipipe.ui.components.VideoCard
@@ -67,14 +69,30 @@ fun SearchScreen(
     onToggleSubscribe: (ChannelItem) -> Unit,
     bottomPadding: PaddingValues,
 ) {
-    Column(modifier = Modifier.fillMaxSize().imePadding()) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    val submitAndHideKeyboard: (String) -> Unit = { targetQuery ->
+        keyboardController?.hide()
+        focusManager.clearFocus()
+        onSubmitSearch(targetQuery)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = {
+                keyboardController?.hide()
+                onBack()
+            }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Kembali",
@@ -87,14 +105,14 @@ fun SearchScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmitSearch(query) }),
+                keyboardActions = KeyboardActions(onSearch = { submitAndHideKeyboard(query) }),
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }) {
                             Icon(Icons.Outlined.Close, contentDescription = "Hapus teks")
                         }
                     } else {
-                        IconButton(onClick = { onSubmitSearch(query) }) {
+                        IconButton(onClick = { submitAndHideKeyboard(query) }) {
                             Icon(Icons.Outlined.Search, contentDescription = "Cari")
                         }
                     }
@@ -114,13 +132,17 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 2.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SearchFilter.entries.forEach { entry ->
                 FilterChip(
                     selected = filter == entry,
-                    onClick = { onFilterChange(entry) },
+                    onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onFilterChange(entry)
+                    },
                     label = { Text(entry.label) },
                     shape = RoundedCornerShape(10.dp),
                     colors = FilterChipDefaults.filterChipColors(
@@ -136,11 +158,11 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 16.dp),
             ) {
-                items(history, key = { it.query }) { item ->
+                items(history, key = { it.query }, contentType = { "history" }) { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSubmitSearch(item.query) }
+                            .clickable { submitAndHideKeyboard(item.query) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -185,7 +207,7 @@ fun SearchScreen(
 
             is UiState.Error -> ErrorStateView(
                 message = searchState.message,
-                onRetry = { onSubmitSearch(query) },
+                onRetry = { submitAndHideKeyboard(query) },
             )
 
             is UiState.Success -> {
@@ -196,16 +218,24 @@ fun SearchScreen(
                         bottom = bottomPadding.calculateBottomPadding() + 16.dp,
                     ),
                 ) {
-                    items(searchState.data.channels, key = { "ch_${it.id}" }) { channel ->
+                    items(
+                        searchState.data.channels,
+                        key = { "ch_${it.id}" },
+                        contentType = { "channel" },
+                    ) { channel ->
                         val isSub = subscribedIds.contains(channel.id)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            ChannelInitialAvatar(name = channel.name)
+                            ChannelAvatar(
+                                name = channel.name,
+                                avatarUrl = channel.avatarUrl,
+                                size = 42.dp,
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = channel.name,
@@ -239,7 +269,11 @@ fun SearchScreen(
                         }
                     }
 
-                    items(searchState.data.videos, key = { "vid_${it.id}" }) { video ->
+                    items(
+                        searchState.data.videos,
+                        key = { "vid_${it.id}" },
+                        contentType = { "video" },
+                    ) { video ->
                         VideoCard(
                             video = video,
                             onClick = { onVideoClick(video) },

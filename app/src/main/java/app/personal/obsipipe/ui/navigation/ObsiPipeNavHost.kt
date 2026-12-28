@@ -121,8 +121,12 @@ fun ObsiPipeRoot(
                                 MiniPlayerBar(
                                     video = active,
                                     playback = playback,
+                                    showNext = playQueue.items.isNotEmpty() ||
+                                        (overlay.detailsState as? app.personal.obsipipe.data.model.UiState.Success)
+                                            ?.data?.relatedVideos?.isNotEmpty() == true,
                                     onExpand = viewModel::expandPlayer,
                                     onTogglePlay = viewModel.playerController::togglePlayPause,
+                                    onNext = viewModel::playNextInQueueOrRelated,
                                     onDismiss = viewModel::dismissPlayer,
                                 )
                             }

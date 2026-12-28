@@ -10,6 +10,7 @@ data class VideoItem(
     val channelName: String,
     val channelId: String = "",
     val channelUrl: String = "",
+    val channelAvatarUrl: String = "",
     val thumbnailUrl: String = "",
     val durationSeconds: Long = 0L,
     val viewCount: Long = -1L,
