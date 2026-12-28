@@ -2,6 +2,7 @@ package app.personal.obsipipe.player
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -10,7 +11,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -31,9 +31,11 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        // Reuse the warm singleton OkHttpClient shared with NewPipeExtractor.
-        val upstreamFactory = OkHttpDataSource.Factory(OkHttpDownloader.sharedClient())
-            .setUserAgent(OkHttpDownloader.USER_AGENT)
+        // Use chunked 2 MiB HTTP Range requests for googlevideo.com to counter YouTube throttling.
+        val upstreamFactory = YoutubeChunkingDataSource.Factory(
+            client = OkHttpDownloader.sharedClient(),
+            userAgent = OkHttpDownloader.USER_AGENT,
+        )
 
         // 96 MiB LRU disk cache so replays and short seeks stay off the network.
         val cacheDir = File(cacheDir, "media_cache")
@@ -55,24 +57,27 @@ class PlaybackService : MediaSessionService() {
             override fun createMediaSource(mediaItem: MediaItem): MediaSource {
                 val audioUrl = mediaItem.mediaMetadata.extras?.getString(EXTRA_AUDIO_URL)
                 return if (!audioUrl.isNullOrBlank()) {
+                    Log.d(TAG, "Creating MergingMediaSource (chunked video + audio)")
                     val videoSource = progressiveFactory.createMediaSource(mediaItem)
                     val audioItem = MediaItem.fromUri(audioUrl)
                     val audioSource = progressiveFactory.createMediaSource(audioItem)
                     MergingMediaSource(true, videoSource, audioSource)
                 } else {
+                    Log.d(TAG, "Creating single MediaSource for ${mediaItem.localConfiguration?.uri?.host}")
                     defaultFactory.createMediaSource(mediaItem)
                 }
             }
         }
 
-        // Fast-start buffer profile for quicker playback start on responsive networks.
+        // Fast initial start with deeper forward buffer and 15s back buffer to prevent rebuffering.
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                15_000, // minBufferMs
-                50_000, // maxBufferMs
-                600,    // bufferForPlaybackMs (was 2500ms default)
-                1_500,  // bufferForPlaybackAfterRebufferMs (was 5000ms default)
+                30_000, // minBufferMs
+                90_000, // maxBufferMs
+                600,    // bufferForPlaybackMs (fast initial start)
+                1_500,  // bufferForPlaybackAfterRebufferMs
             )
+            .setBackBuffer(15_000, true)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -125,6 +130,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private const val TAG = "ObsiPipeBuffer"
         const val EXTRA_AUDIO_URL = "obsipipe_extra_audio_url"
     }
 }

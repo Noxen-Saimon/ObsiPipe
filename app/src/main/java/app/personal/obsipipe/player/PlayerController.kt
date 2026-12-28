@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -50,6 +51,7 @@ class PlayerController(private val context: Context) {
     private var onVideoEndedCallback: (() -> Unit)? = null
     private var lastSkipUuid: String? = null
     private var endHandledForCurrentMedia = false
+    private var bufferingStartedAtMs: Long? = null
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -105,12 +107,17 @@ class PlayerController(private val context: Context) {
                 ?: details.progressiveStreams.maxByOrNull { it.height }
 
             when {
-                // Prefer progressive when it already meets the preferred height (lighter CPU/network).
+                // Prefer adaptive HLS manifest when available so bitrate adjusts smoothly without freezing.
+                !details.hlsUrl.isNullOrBlank() -> {
+                    targetUrl = details.hlsUrl
+                    qualityLabel = "HLS"
+                }
+                // Prefer progressive when it already meets the preferred height (single connection).
                 progressive != null && progressive.height >= preferredHeight -> {
                     targetUrl = progressive.url
                     qualityLabel = progressive.qualityLabel.ifBlank { "${progressive.height}p" }
                 }
-                // Merge adaptive video-only + audio stream so 720p/1080p videos always show video!
+                // Merge adaptive video-only + audio stream via chunked 2 MiB Range DataSource.
                 adaptiveVideo != null && adaptiveAudio != null -> {
                     targetUrl = adaptiveVideo.url
                     metadataExtras.putString(PlaybackService.EXTRA_AUDIO_URL, adaptiveAudio.url)
@@ -120,9 +127,9 @@ class PlayerController(private val context: Context) {
                     targetUrl = progressive.url
                     qualityLabel = progressive.qualityLabel.ifBlank { "${progressive.height}p" }
                 }
-                !details.hlsUrl.isNullOrBlank() -> {
-                    targetUrl = details.hlsUrl
-                    qualityLabel = "HLS"
+                !details.dashUrl.isNullOrBlank() -> {
+                    targetUrl = details.dashUrl
+                    qualityLabel = "DASH"
                 }
                 else -> {
                     val fallbackAudio = details.audioStreams.maxByOrNull { it.bitrate } ?: return
@@ -148,6 +155,7 @@ class PlayerController(private val context: Context) {
 
         lastSkipUuid = null
         endHandledForCurrentMedia = false
+        Log.d(TAG, "playStream id=${details.video.id} mode=$qualityLabel audioOnly=$effectiveAudioOnly")
         mc.setMediaItem(mediaItem, startPositionMs.coerceAtLeast(0L))
         mc.prepare()
         mc.play()
@@ -312,6 +320,22 @@ class PlayerController(private val context: Context) {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val now = System.currentTimeMillis()
+            when (playbackState) {
+                Player.STATE_BUFFERING -> {
+                    if (bufferingStartedAtMs == null) {
+                        bufferingStartedAtMs = now
+                        Log.d(TAG, "STATE_BUFFERING at pos=${controller?.currentPosition ?: 0L}ms mode=${_state.value.activeQualityLabel}")
+                    }
+                }
+                Player.STATE_READY -> {
+                    bufferingStartedAtMs?.let { started ->
+                        Log.d(TAG, "STATE_READY after ${now - started}ms buffer (pos=${controller?.currentPosition ?: 0L}ms)")
+                        bufferingStartedAtMs = null
+                    }
+                }
+                Player.STATE_IDLE -> bufferingStartedAtMs = null
+            }
             _state.value = _state.value.copy(
                 isBuffering = playbackState == Player.STATE_BUFFERING,
             )
@@ -330,10 +354,16 @@ class PlayerController(private val context: Context) {
         }
 
         override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            bufferingStartedAtMs = null
+            Log.e(TAG, "PlayerError code=${error.errorCodeName} msg=${error.localizedMessage}")
             _state.value = _state.value.copy(
                 playerError = error.localizedMessage ?: "Gagal memutar stream",
                 isPlaying = false,
             )
         }
+    }
+
+    companion object {
+        private const val TAG = "ObsiPipeBuffer"
     }
 }
