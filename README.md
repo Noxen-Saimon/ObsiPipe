@@ -1,52 +1,59 @@
-# ObsiPipe (Private Personal Build)
+# ObsiPipe
 
-Klien YouTube dan YouTube Music Android ringan, bebas iklan, dan 100% lokal. Dibangun dengan arsitektur **Hybrid Kotlin + Rust Core** untuk pemakaian pribadi (repo **GitHub Private only**).
+Lightweight, ad-free, 100% local YouTube and YouTube Music client for Android. Built with a hybrid **Kotlin + Rust Core** architecture for personal use (private repository only).
 
-## Fitur Utama
+## Features
 
-- **Bebas iklan total**: mengambil stream langsung melalui `NewPipeExtractor` tanpa Google Play Services maupun SDK iklan.
-- **SponsorBlock otomatis**: mengambil segmen dari `sponsor.ajay.app` lalu menggabungkan interval dan melewati segmen secara presisi lewat helper Rust.
-- **Background Audio & Popup PiP**: berbasis AndroidX Media3 (`MediaSessionService` + `ExoPlayer` hardware decoding).
-- **Downloader multi-thread (Rust Core)**: HTTP Range downloader paralel (hingga 8 thread) dengan tracking kecepatan, batal, dan penyimpanan offline di folder `ObsiPipe`.
-- **Rekomendasi Feed Lokal (Rust scoring)**: mengurutkan feed secara lokal dari riwayat tontonan, rasio selesai, dan langganan tanpa login maupun pelacakan server.
-- **Modern Obsidian Dark + Material 3**: tema `#0F1115` dengan opsi **AMOLED `#000000`** untuk hemat daya layar OLED.
-- **Data 100% lokal**: Room (SQLite) + ekspor/impor **JSON** satu klik dan impor **`subscriptions.csv` Google Takeout**.
-- **Ringan & terfokus**: hanya target **`arm64-v8a`**, `minSdk 26` (Android 8.0+), R8 minify & resource shrinking aktif.
+- **Ad-free playback**: extracts direct media streams through `NewPipeExtractor` (`v0.27.2`) with no Google Play Services or ad SDKs.
+- **SponsorBlock integration**: fetches skip segments from `sponsor.ajay.app`, merges overlapping intervals in Rust, displays amber markers on the scrub bar, and skips segments automatically.
+- **Background audio and Picture-in-Picture (PiP)**: powered by AndroidX Media3 (`MediaSessionService` + `ExoPlayer` with hardware decoding).
+- **Fast startup and caching**:
+  - Shared singleton `OkHttpClient` with a warm `ConnectionPool` reused by the extractor, player, and SponsorBlock client.
+  - Rust in-memory LRU + TTL cache (`MetadataCache`, 8 MiB default) storing feeds, search results, and extracted stream URLs (20-minute TTL).
+  - ExoPlayer `DefaultLoadControl` tuned for fast startup (`bufferForPlaybackMs = 600 ms`, `bufferForPlaybackAfterRebufferMs = 1500 ms`) backed by a 96 MiB LRU `SimpleCache`.
+  - Background prefetch for the next video in queue or related list.
+- **Adaptive video + audio playback**: merges `videoOnlyStreams` and `audioStreams` via `MergingMediaSource`, with progressive and HLS fallbacks.
+- **Player controls**: tap to toggle controls, double-tap left/right to seek 10 seconds, swipe down from the center area to minimize into the floating mini-player (outer 10% edges are ignored to preserve system gesture navigation), landscape immersive fullscreen toggle, playback speed, sleep timer (`15`, `30`, `45`, `60` minutes, or end of video), smart autoplay, and HTML-cleaned descriptions.
+- **Local feed ranking (Rust Core)**: scores feed candidates on-device from recent search history (including 2-character terms like `"dj"` or `"ai"`), watch history, subscriptions, and upload freshness. Includes **For You**, **Latest**, and **YouTube Music** tabs plus pull-to-refresh.
+- **Multi-threaded offline downloader (Rust Core)**: parallel HTTP Range downloads (1 to 8 connections) with live speed tracking and cancellation.
+- **Local library and backup**: Room (SQLite) storage for watch history, subscriptions, downloads, and local playlists (with a dedicated Playlist Detail screen supporting Play All, Shuffle, Repeat, and item removal). Includes one-click JSON export/import and Google Takeout `subscriptions.csv` import.
+- **Obsidian Dark + AMOLED UI**: Material 3 interface (`#0F1115`) with an optional pure-black `#000000` AMOLED mode for OLED displays.
+- **Focused build**: `arm64-v8a` only, `minSdk 26` (Android 8.0+), `compileSdk 36`, R8 minification and resource shrinking enabled (~6.7 MB release APK).
 
-## Struktur Proyek
+## Project Structure
 
 ```text
 obsipipe/
 ├── .github/workflows/
-│   ├── build-android.yml          # Build Rust NDK + Kotlin Release APK otomatis
-│   └── check-extractor-update.yml # Cek update NewPipeExtractor mingguan -> PR
-├── rust-core/                     # Crate Rust (UniFFI 0.33 + ureq/rustls)
+│   ├── build-android.yml          # Automated Rust NDK + Kotlin release APK build
+│   └── check-extractor-update.yml # Weekly NewPipeExtractor release check -> PR
+├── rust-core/                     # Rust crate (UniFFI 0.33 + ureq 3 / rustls)
 │   └── src/
-│       ├── lib.rs                 # Export UniFFI & CoreError
-│       ├── downloader.rs          # Multi-thread HTTP Range downloader
-│       ├── cache.rs               # Bounded LRU/TTL in-memory cache
-│       ├── recommender.rs         # Algoritma ranking feed lokal
-│       └── sponsorblock.rs        # Penggabungan segmen & parser URL YouTube
-└── app/                           # Aplikasi Android Kotlin + Jetpack Compose
+│       ├── lib.rs                 # UniFFI exports & CoreError
+│       ├── downloader.rs          # Multi-threaded HTTP Range downloader
+│       ├── cache.rs               # Bounded LRU + TTL in-memory cache
+│       ├── recommender.rs         # On-device feed scoring (watch + search signals)
+│       └── sponsorblock.rs        # Interval merging & YouTube URL parser
+└── app/                           # Android Kotlin + Jetpack Compose app
     └── src/main/java/app/personal/obsipipe/
-        ├── data/                  # Room DB, Extractor, SponsorBlock, Backup, Download
+        ├── data/                  # Room DB, Extractor, SponsorBlock, Backup, Downloads
         ├── player/                # MediaSessionService & ExoPlayer controller
-        └── ui/                    # Tema Obsidian/AMOLED, komponen, & layar Compose
+        └── ui/                    # Theme, components, navigation, and Compose screens
 ```
 
-## Build Lokal
+## Local Build
 
-Prasyarat:
-- Android SDK Platform 36, Build Tools 36.0.0, dan NDK `27.3.13750724`
-- Rust stable + target `aarch64-linux-android` + `cargo-ndk`
-- JDK 17/21 dan Gradle 9.3.1
+Prerequisites:
+- Android SDK Platform 36, Build Tools 36.0.0, and NDK `27.3.13750724`
+- Rust stable with the `aarch64-linux-android` target and `cargo-ndk`
+- JDK 17 or 21 (avoid JDK 27 system `jlink` for `androidJdkImage`) and Gradle 9.3.1
 
-1. Jalankan unit test Rust:
+1. Run Rust unit tests:
    ```bash
    cd rust-core
    cargo test
    ```
-2. Build library ARM64 & generate binding Kotlin UniFFI:
+2. Build the ARM64 native library and generate Kotlin UniFFI bindings:
    ```bash
    cargo ndk -t arm64-v8a --platform 26 -o ../app/src/main/jniLibs build --release
    cargo build --lib
@@ -55,24 +62,18 @@ Prasyarat:
      --language kotlin \
      --out-dir ../app/src/main/java
    ```
-   *(Di Linux/macOS ganti ekstensi `.dll` menjadi `.so` atau `.dylib`.)*
-3. Build APK release:
+   *(On Linux/macOS, replace `.dll` with `.so` or `.dylib` and prefix with `lib`.)*
+3. Build the release APK:
    ```bash
    gradle :app:assembleRelease
    ```
-   APK tersedia di `app/build/outputs/apk/release/`.
+   Output APK: `app/build/outputs/apk/release/app-release.apk`.
 
-## Push ke GitHub Private
+## GitHub Actions
 
-1. Buat repo baru dengan visibilitas **Private** di GitHub.
-2. Push folder ini:
-   ```bash
-   git init
-   git add .
-   git commit -m "feat: initial ObsiPipe hybrid Kotlin + Rust core project"
-   git branch -M main
-   git remote add origin https://github.com/<USERNAME>/<REPO_PRIVATE>.git
-   git push -u origin main
-   ```
-3. Workflow **Build Private Android APK** akan otomatis berjalan dan menyediakan file APK di tab **Actions -> Artifacts**.
-4. Setiap Senin workflow **Check NewPipeExtractor Updates** mengecek rilis baru `TeamNewPipe/NewPipeExtractor` dan membuka PR otomatis jika ada pembaruan.
+- **Build Private Android APK** (`.github/workflows/build-android.yml`): runs `cargo test --locked`, compiles `libobsipipe_core.so`, generates UniFFI bindings, builds the R8-minified release APK, and uploads it as a workflow artifact.
+- **Check NewPipeExtractor Updates** (`.github/workflows/check-extractor-update.yml`): checks for newer `TeamNewPipe/NewPipeExtractor` tags every Monday and opens a pull request when an update is available.
+
+## License Note
+
+This repository is intended for personal, private use and is not distributed publicly. `NewPipeExtractor` is licensed under GPL-3.0; if you ever distribute binaries built from this project, you must comply with GPL-3.0 obligations.
